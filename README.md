@@ -7,13 +7,13 @@ Import-ready [n8n](https://n8n.io) workflows that deliver crypto exchange **toke
 They come in two families:
 
 - **Pull from the public feed — no account of any kind.** A schedule trigger polls a free, read-only JSON feed of new listings across 10+ exchanges. Nothing to sign up for, no API key, no Bearer Token. This is the fastest way to get listing alerts into a chat.
-- **Receive Tokenearly webhooks.** A webhook node accepts pushed alerts, verifies the Bearer Token, filters for listing keywords in English, Chinese and Korean, and maps the four payload fields (`title`, `content`, `timestamp`, `url`).
+- **Read your alerts over the Tokenearly Developer API.** An HTTP Request node calls `GET https://api.tokenearly.com/v1/alerts` with your API key and passes on the alerts the dashboard already sends you (your sources, keywords and language). Tokenearly does not push to an n8n Webhook node: the workflow pulls. The recipe is below; there is no ready-made file for it yet.
 
 Last updated: 2026-12-12
 
-**中文** — 可直接导入的 n8n 工作流：接收 Tokenearly 的 Webhook 推送（交易所上币公告、快讯、推特、信号、价格提醒），校验 Bearer Token，按中英韩上币关键词过滤后发到 Telegram、Discord、Slack 或追加到 Google Sheets。字段映射见下表。
+**中文** — 可直接导入的 n8n 工作流：定时读取免费公开的上新接口（无需账号），按交易所和关键词过滤后发到 Telegram、Discord、Slack 或追加到 Google Sheets。要接收自己账号的推送，用 HTTP Request 节点带 API Key 调开发者 API（`GET /v1/alerts`）；Tokenearly 不会往 n8n 的 Webhook 节点推送。[中文说明](README.zh-CN.md)
 
-**한국어** — 바로 가져올 수 있는 n8n 워크플로: Tokenearly Webhook 알림(거래소 상장 공지, 뉴스, X 게시물, 시그널, 가격 알림)을 받아 Bearer Token을 검증하고, 한·영·중 상장 키워드로 필터링한 뒤 Telegram, Discord, Slack으로 보내거나 Google Sheets에 추가합니다.
+**한국어** — 바로 가져올 수 있는 n8n 워크플로: 무료 공개 상장 피드(계정 불필요)를 주기적으로 읽어 거래소와 키워드로 필터링한 뒤 Telegram, Discord, Slack으로 보내거나 Google Sheets에 추가합니다. 내 계정의 알림을 받으려면 HTTP Request 노드에서 API 키로 개발자 API(`GET /v1/alerts`)를 호출하십시오. Tokenearly는 n8n Webhook 노드로 푸시하지 않습니다. [한국어 설명](README.ko.md)
 
 ## Workflows
 
@@ -30,9 +30,9 @@ The Discord and Slack variant reads the same feed and needs no n8n credential at
 
 Everything you may want to change sits in one **Your settings** node: which exchanges, spot or futures, a keyword filter, how far back to look, the message language, and whether to also post to Discord or append to a sheet. *Remove Duplicates* stores every `permalink` already handled, so a listing is announced once even across restarts, and a guard node ends the run quietly when the feed returns nothing.
 
-### Receive Tokenearly webhooks
+### Your own alerts via the Developer API
 
-Webhook-receiving workflow files are not included in this repository yet. The webhook sections below describe how to wire one yourself: verify the Bearer Token, filter for listing keywords, map the four payload fields, and answer `200` as soon as the webhook is received (`responseMode: onReceived`) so forwarding never hits Tokenearly's 10-second timeout. Ready-to-run receivers outside n8n are in [webhook-examples](https://github.com/tokenearly/webhook-examples).
+No workflow file for this yet; the [recipe below](#recipe--your-alerts-via-the-developer-api) builds one from standard nodes. Tokenearly does not POST to n8n Webhook nodes (the custom Webhook channel has been retired); the workflow reads `GET /v1/alerts` with your API key. For real-time delivery outside n8n, see the stream forwarders in [stream-examples](https://github.com/tokenearly/stream-examples).
 
 ## Import steps — public feed workflow
 
@@ -53,18 +53,36 @@ Everything else is optional and lives in the same **Your settings** node:
 | `send_to_discord` + `discord_webhook_url` | set to `true` and paste a Discord channel webhook URL; needs no n8n credential |
 | `log_to_sheet` | set to `true`, then pick a Google Sheets credential and set the spreadsheet ID on *Append to Google Sheets* |
 
-## Import steps — webhook workflows
+## Recipe — your alerts via the Developer API
 
-1. In n8n open **Workflows → Add workflow → ⋯ → Import from file** and pick your webhook workflow JSON (n8n 1.x).
-2. Open **Check Bearer Token** and replace `REPLACE_WITH_YOUR_TOKENEARLY_BEARER_TOKEN` with a long random string. You will enter the same string in Tokenearly.
-3. Configure the destination:
-   - Telegram: select (or create) a Telegram Bot credential and set **Chat ID** on *Send to Telegram*.
-   - Discord / Slack: paste your Discord channel webhook URL and Slack incoming webhook URL into the two HTTP Request nodes.
-   - Google Sheets: select a Google Sheets credential, set the spreadsheet ID, and create a sheet named `Listings` with the header row `received_at | exchange | headline | url | sent_at_unix | content`.
-4. Save and **activate** the workflow, then copy the **Production URL** from the *Tokenearly Webhook* node (it ends with `/webhook/tokenearly-alerts`).
-5. In https://tokenearly.com/dashboard open **notification channels → Webhook**, paste the Production URL and the same Bearer Token, save, and press the test button. The execution should appear in n8n.
+This reads *my alerts*: exactly what the dashboard pushes to your Bark, WeCom or Telegram, following your sources, keywords and alert language.
 
-Webhook is a paid-plan channel on Tokenearly.
+1. In https://tokenearly.com/dashboard create an API key under **Developer API**, and turn on the **Developer API** switch under **Global Notification Management → Channels** (without it no alerts are produced for the API).
+2. In n8n create a **Header Auth** credential: name `Authorization`, value `Bearer te_live_…` (your key).
+3. Build the workflow:
+   - **Schedule Trigger**, every minute. REST is rate-limited per key (`X-RateLimit-*` headers, `429` with `Retry-After`), so do not poll faster than the limit allows.
+   - **Code** node named `Cursor`, which remembers the last alert id between runs:
+     ```js
+     const s = $getWorkflowStaticData('global');
+     const base = 'https://api.tokenearly.com/v1/alerts';
+     return [{ json: {
+       first: !s.lastAlertId,
+       url: s.lastAlertId ? `${base}?after=${s.lastAlertId}&limit=200` : `${base}?limit=1`,
+     } }];
+     ```
+   - **HTTP Request**: method `GET`, URL `{{ $json.url }}`, authentication *Generic → Header Auth* with the credential above.
+   - **Code** node named `New alerts`, which saves the cursor and emits one item per alert (the first run only records where to start):
+     ```js
+     const s = $getWorkflowStaticData('global');
+     const { alerts } = $input.first().json;
+     const first = $('Cursor').first().json.first;
+     if (alerts.length) s.lastAlertId = first ? alerts[0].id : alerts[alerts.length - 1].id;
+     return first ? [] : alerts.map(a => ({ json: a }));
+     ```
+   - Your destination: a **Telegram** node, or **HTTP Request** nodes posting to a Discord channel webhook or Slack incoming webhook, with the text `{{ $json.title }}` + `{{ $json.text }}`.
+4. Save and **activate**. n8n keeps workflow static data only for production (activated) executions, not for manual test runs.
+
+With `after`, results come oldest first and the server keeps the last 7 days, so a paused workflow catches up when it resumes. A `401` means the key is missing, wrong, reset or revoked; a `403` means the account lacks API access or the IP is not on the key's allowlist.
 
 ## Field mapping — public feed
 
@@ -88,33 +106,29 @@ Two more endpoints on the same feed, equally unauthenticated:
 | `https://tokenearly.com/api/public/exchanges.json` | the monitored exchanges, how each is collected, and 30-day listing counts |
 | `https://tokenearly.com/feed/listings.xml` | the same listings as RSS 2.0 |
 
-## Field mapping — webhook payload
+## Field mapping — my alerts
 
-Tokenearly sends one JSON body per alert (full schema: [tokenearly/webhook-examples/docs/payload.md](https://github.com/tokenearly/webhook-examples/blob/main/docs/payload.md)). Inside n8n the Webhook node exposes it under `$json.body`:
+Each alert from `GET /v1/alerts` (after the `New alerts` node, one item per alert):
 
-| Tokenearly field | n8n expression | Example |
+| Field | n8n expression | Example |
 |---|---|---|
-| `title` | `{{ $json.body.title }}` | `【币安(Binance)】` |
-| `content` | `{{ $json.body.content }}` | multi-line text, blocks separated by `— — — — — — — — — —` |
-| `timestamp` | `{{ $json.body.timestamp }}` | `1788775210` (Unix seconds, send time) |
-| `url` | `{{ $json.body.url }}` | original announcement link, `""` for price alerts |
-| Bearer Token header | `{{ $json.headers.authorization }}` | `Bearer …` |
+| `id` | `{{ $json.id }}` | 24-hex id, use it for de-duplication |
+| `category` | `{{ $json.category }}` | `announcement`, `news`, `twitter`, `signal`, `price_alert`, `contract_movement` |
+| `source` | `{{ $json.source.id }}` / `{{ $json.source.name }}` | `binance` / `Binance` |
+| `title` | `{{ $json.title }}` | `[BINANCE]` (English and Korean) or `【币安(BINANCE)】` (Chinese) |
+| `text` | `{{ $json.text }}` | the alert body exactly as sent to your channels |
+| `url` | `{{ $json.url }}` | link in the alert, may be `null` |
+| `created_at` | `{{ $json.created_at }}` | Unix seconds when it was sent |
 
-Derived values used by the Google Sheets workflow:
-
-| Column | Expression |
-|---|---|
-| `exchange` | `{{ ($json.body.title.match(/【([^】]+)】/) \|\| [])[1] \|\| $json.body.title }}` |
-| `headline` | `{{ $json.body.content.split('\n')[0].replace(/^\[(ZH\|EN)\] /, '') }}` |
-| `received_at` | `{{ $now.toISO() }}` |
+The authoritative field list is the `Alert` schema in [openapi.json](https://api.tokenearly.com/v1/openapi.json) and the [My alerts guide](https://tokenearly.com/en/developers/my-alerts).
 
 ## Customising the filter
 
-*Is Listing Alert?* keeps alerts whose title or content contains any of `list`, `listing`, `上线`, `上币`, `新增`, `상장` (case-insensitive). Add your own keywords (`Launchpool`, `Alpha`, a ticker), or delete the node and connect *Check Bearer Token* straight to the destination to forward every alert Tokenearly sends.
+In the public-feed workflows, set `keyword` in **Your settings** to alert only when the headline contains it (matched across English, Chinese and Korean titles), and `exchanges` / `listing_type` to narrow the stream; the *Matches your exchange filter?* and *Matches your keyword filter?* nodes apply them. For the Developer API recipe, filtering is easier in the dashboard (sources and keywords), because my alerts already follow those settings; you can also add an **If** node on `{{ $json.source.id }}` or `{{ $json.category }}`.
 
 ## FAQ
 
-**The Bearer Token check fails although the token is right.** n8n lower-cases header names; the expression reads `$json.headers.authorization` and compares the whole string `Bearer <token>`. Make sure there is exactly one space and no trailing whitespace.
+**Can Tokenearly push alerts to an n8n Webhook node?** No. Tokenearly does not send alerts to user-hosted URLs; n8n reads them over the Developer API as in the recipe above. If the HTTP Request node returns `401`, check that the Header Auth value is `Bearer ` followed by the key, with exactly one space.
 
 **Telegram returns "can't parse entities".** The template escapes `&`, `<` and `>` for HTML parse mode. If you edited the message expression, keep the `.replace(...)` chain or switch parse mode off.
 
@@ -131,8 +145,8 @@ Everything Tokenearly publishes, so you can pick the entry point that fits:
 - Website: [Tokenearly](https://tokenearly.com) — real-time alerts for crypto exchange token listings, announcements, news and X activity; see the [listings timeline](https://tokenearly.com/listings) and the [public listings feed](https://tokenearly.com/api/public/listings.json) (JSON, no key).
 - Python package: [tokenearly on PyPI](https://pypi.org/project/tokenearly/) ([source](https://github.com/tokenearly/tokenearly-python)) — `pip install tokenearly`; command line and Python client for the public listings feed.
 - Node.js package: [tokenearly on npm](https://www.npmjs.com/package/tokenearly) ([source](https://github.com/tokenearly/tokenearly-js)) — `npm install tokenearly`; command line and Node.js client, zero dependencies.
-- This template on n8n.io: [Send new token listing alerts from 10 crypto exchanges to Telegram, Discord and Google Sheets](https://n8n.io/workflows/19448-send-new-token-listing-alerts-from-10-crypto-exchanges-to-telegram-discord-and-google-sheets/) — the public-feed workflow from this repository, ready to import.
-- Webhook receivers: [webhook-examples](https://github.com/tokenearly/webhook-examples) — the Tokenearly webhook payload schema and receivers for FastAPI, Express and Cloudflare Workers.
+- This template on n8n.io: [Send new token listing alerts from 10+ crypto exchanges to Telegram, Discord and Sheets](https://n8n.io/workflows/19448-send-new-token-listing-alerts-from-10-crypto-exchanges-to-telegram-discord-and-sheets/) — the public-feed workflow from this repository, ready to import.
+- Stream forwarders: [stream-examples](https://github.com/tokenearly/stream-examples) — Python and Node.js programs that read the Developer API real-time stream and forward alerts to Discord, Slack, Feishu and DingTalk.
 - Signal SDK: [signal-sdk](https://github.com/tokenearly/signal-sdk) — Python and TypeScript clients for pushing your own signals into Tokenearly.
 - Curated list: [awesome-crypto-listing-alerts](https://github.com/tokenearly/awesome-crypto-listing-alerts) — exchange announcement pages, listing alert tools, open-source bots and research on the listing effect.
 - GitHub organization: [github.com/tokenearly](https://github.com/tokenearly) — all repositories (organization profile: [.github](https://github.com/tokenearly/.github)).
