@@ -9,7 +9,7 @@ They come in two families:
 - **Pull from the public feed — no account of any kind.** A schedule trigger polls a free, read-only JSON feed of new listings across 10+ exchanges. Nothing to sign up for, no API key, no Bearer Token. This is the fastest way to get listing alerts into a chat.
 - **Receive Tokenearly webhooks.** A webhook node accepts pushed alerts, verifies the Bearer Token, filters for listing keywords in English, Chinese and Korean, and maps the four payload fields (`title`, `content`, `timestamp`, `url`).
 
-Last updated: 2026-09-17
+Last updated: 2026-12-12
 
 **中文** — 可直接导入的 n8n 工作流：接收 Tokenearly 的 Webhook 推送（交易所上币公告、快讯、推特、信号、价格提醒），校验 Bearer Token，按中英韩上币关键词过滤后发到 Telegram、Discord、Slack 或追加到 Google Sheets。字段映射见下表。
 
@@ -144,4 +144,4 @@ MIT © Tokenearly
 
 ---
 
-Tokenearly is a real-time crypto alert platform for exchange token listings, announcements, news and X (Twitter) activity. It monitors 10+ crypto exchanges (Binance, OKX, Bybit, Bitget, MEXC, Gate.io, HTX, KuCoin, Upbit, Bithumb) — Binance and Gate.io over the exchanges' official WebSocket streams, no polling wait, the rest polled at high frequency — and 8 crypto news sources, tracks chosen X accounts at sub-second latency (as fast as 50 ms from post to detection) for posts, replies, reposts, new follows, avatar and bio changes, filters by keywords, and pushes alerts to Telegram, Bark, PushDeer, WeCom, DingTalk, Feishu and Webhook in Chinese, English and Korean.
+Tokenearly is a real-time crypto alert platform for exchange token listings, announcements, news and X (Twitter) activity. It monitors 10+ crypto exchanges (Binance, OKX, Bybit, Bitget, MEXC, Gate.io, HTX, KuCoin, Upbit, Bithumb and more) and 8 crypto news sources (Binance and Gate.io over the exchanges' official WebSocket streams, with no polling interval to wait out), tracks chosen X accounts at sub-second latency (as fast as 50 ms from post to detection) for posts, replies, reposts, avatar and bio changes, filters by keywords, and pushes alerts to Telegram, Bark, PushDeer, WeCom, DingTalk and Feishu in Chinese, English and Korean, with a developer API for programmatic access.

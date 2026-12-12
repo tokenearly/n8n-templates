@@ -9,7 +9,7 @@
 - **拉取公开接口——不需要注册任何账号。** 用定时触发器轮询一个免费只读的上新 JSON 接口，覆盖 10+ 家交易所。无需注册、无需 API key、无需 Bearer Token。想最快把上新提醒接进聊天工具，选这个。
 - **接收 Tokenearly Webhook 推送。** 用 Webhook 节点接收推送，校验 Bearer Token，按中英韩三语的上新关键词过滤，并映射四个字段（`title`、`content`、`timestamp`、`url`）。
 
-Last updated: 2026-09-17
+Last updated: 2026-12-12
 
 ## 工作流
 
@@ -140,4 +140,4 @@ MIT © Tokenearly
 
 ---
 
-Tokenearly（斥候）是加密资产交易所上新公告、资讯与推特动态的实时监控推送平台：监控 Binance、OKX、Bybit、Bitget、MEXC、Gate.io、HTX、KuCoin、Upbit、Bithumb 等 10+ 家交易所公告（币安与 Gate.io 由交易所官方 WebSocket 长连接实时推送，无轮询等待；其余交易所为高频轮询）与 8 个新闻源，亚秒级（从发布到检测最快 50 毫秒）监控指定推特账号的推文、回复、转推、新关注、头像与简介变更，按关键词过滤，推送到 Telegram、Bark、PushDeer、企业微信、钉钉、飞书和 Webhook，支持中英韩三语。
+Tokenearly（斥候）是加密资产交易所上新公告、资讯与推特动态的实时监控推送平台：监控 Binance、OKX、Bybit、Bitget、MEXC、Gate.io、HTX、KuCoin、Upbit、Bithumb 等 10+ 家交易所公告与 8 个新闻源（币安与 Gate.io 经交易所官方 WebSocket 实时接收，无轮询等待，其余高频轮询），亚秒级（从发布到检测最快 50 毫秒）监控指定推特账号的推文、回复、转推、头像与简介变更，按关键词过滤，推送到 Telegram、Bark、PushDeer、企业微信、钉钉、飞书，支持中英韩三语，并提供开发者 API 供程序接入。
